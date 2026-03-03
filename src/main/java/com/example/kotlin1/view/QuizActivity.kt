@@ -2,6 +2,7 @@ package com.example.kotlin1.view
 
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.*
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,10 +25,13 @@ import androidx.compose.ui.unit.sp
 import com.example.kotlin1.model.QuestionModel
 import com.example.kotlin1.repository.QuestionRepo
 import com.example.kotlin1.ui.theme.Kotlin1Theme
+import kotlinx.coroutines.delay
 
 class QuizActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Default to "general" if no category is passed
+        val categoryId = intent.getStringExtra("CATEGORY_ID") ?: "general"
         val questionRepo = QuestionRepo()
 
         setContent {
@@ -36,9 +41,11 @@ class QuizActivity : ComponentActivity() {
                 var score by remember { mutableStateOf(0) }
                 var isLoading by remember { mutableStateOf(true) }
 
-                LaunchedEffect(Unit) {
-                    questionRepo.fetchQuestions { fetched ->
+                LaunchedEffect(categoryId) {
+                    isLoading = true
+                    questionRepo.fetchQuestionsByCategory(categoryId) { fetched ->
                         questions = fetched
+                        Log.d("QuizActivity", "Loaded ${questions.size} questions for category: $categoryId")
                         isLoading = false
                     }
                 }
@@ -61,6 +68,9 @@ class QuizActivity : ComponentActivity() {
                                 onAnswerSelected = { selectedIndex ->
                                     if (selectedIndex == questions[currentIndex].answerIndex) score++
                                     currentIndex++
+                                },
+                                onTimeOut = {
+                                    currentIndex++
                                 }
                             )
                         }
@@ -69,7 +79,18 @@ class QuizActivity : ComponentActivity() {
                         }
                         else -> {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text("No questions found.")
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(24.dp)
+                                ) {
+                                    Text(
+                                        "No questions found for category: $categoryId",
+                                        textAlign = TextAlign.Center,
+                                        style = MaterialTheme.typography.bodyLarge
+                                    )
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    Button(onClick = { finish() }) { Text("Select Another Topic") }
+                                }
                             }
                         }
                     }
@@ -84,57 +105,73 @@ fun QuizScreen(
     question: QuestionModel,
     currentIndex: Int,
     totalQuestions: Int,
-    onAnswerSelected: (Int) -> Unit
+    onAnswerSelected: (Int) -> Unit,
+    onTimeOut: () -> Unit
 ) {
+    var timeLeft by remember(question) { mutableIntStateOf(15) }
+
+    LaunchedEffect(question) {
+        while (timeLeft > 0) {
+            delay(1000L)
+            timeLeft--
+        }
+        onTimeOut()
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(24.dp)
     ) {
-        // Progress section
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Question ${currentIndex + 1} of $totalQuestions",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.secondary
+                text = "Question ${currentIndex + 1} / $totalQuestions",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
             )
+            
+            Surface(
+                color = if (timeLeft < 5) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(text = "${timeLeft}s", fontWeight = FontWeight.Bold)
+                }
+            }
         }
         
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(16.dp))
         
         LinearProgressIndicator(
-            progress = { (currentIndex + 1).toFloat() / totalQuestions },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp),
+            progress = (currentIndex + 1).toFloat() / totalQuestions,
+            modifier = Modifier.fillMaxWidth().height(8.dp),
             strokeCap = androidx.compose.ui.graphics.StrokeCap.Round
         )
 
         Spacer(modifier = Modifier.height(32.dp))
 
-        // Question Card
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-            shape = RoundedCornerShape(16.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
         ) {
             Text(
                 text = question.question,
                 modifier = Modifier.padding(24.dp),
                 style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center
             )
         }
 
         Spacer(modifier = Modifier.height(32.dp))
 
-        // Answer Options
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -142,18 +179,13 @@ fun QuizScreen(
             question.options.forEachIndexed { index, option ->
                 OutlinedButton(
                     onClick = { onAnswerSelected(index) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(16.dp),
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = MaterialTheme.colorScheme.onSurface
                     )
                 ) {
-                    Text(
-                        text = option,
-                        style = MaterialTheme.typography.bodyLarge,
-                        textAlign = TextAlign.Center
-                    )
+                    Text(text = option, style = MaterialTheme.typography.bodyLarge)
                 }
             }
         }
@@ -163,12 +195,10 @@ fun QuizScreen(
 @Composable
 fun QuizResultScreen(score: Int, total: Int) {
     val context = LocalContext.current
-    val percentage = (score.toFloat() / total * 100).toInt()
+    val percentage = if (total > 0) (score.toFloat() / total * 100).toInt() else 0
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
+        modifier = Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -181,11 +211,7 @@ fun QuizResultScreen(score: Int, total: Int) {
         
         Spacer(modifier = Modifier.height(24.dp))
         
-        Text(
-            text = "Quiz Completed!",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold
-        )
+        Text("Quiz Completed!", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         
         Spacer(modifier = Modifier.height(16.dp))
         
@@ -198,21 +224,13 @@ fun QuizResultScreen(score: Int, total: Int) {
                 modifier = Modifier.padding(32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = "Your Score",
-                    style = MaterialTheme.typography.titleMedium
-                )
+                Text("Your Score", style = MaterialTheme.typography.titleMedium)
                 Text(
                     text = "$score / $total",
                     style = MaterialTheme.typography.displayMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    fontWeight = FontWeight.ExtraBold
                 )
-                Text(
-                    text = "$percentage%",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Text(text = "$percentage%", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
             }
         }
 
@@ -224,36 +242,10 @@ fun QuizResultScreen(score: Int, total: Int) {
                 intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP
                 context.startActivity(intent)
             },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            contentPadding = PaddingValues(16.dp)
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            shape = RoundedCornerShape(16.dp)
         ) {
             Text("Finish & Go Home", fontSize = 18.sp)
         }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-fun QuizScreenPreview() {
-    Kotlin1Theme {
-        QuizScreen(
-            question = QuestionModel(
-                "Which programming language is used for Android development?",
-                listOf("Java", "Kotlin", "Swift", "C++"),
-                1
-            ),
-            currentIndex = 2,
-            totalQuestions = 10,
-            onAnswerSelected = {}
-        )
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-fun QuizResultScreenPreview() {
-    Kotlin1Theme {
-        QuizResultScreen(score = 8, total = 10)
     }
 }

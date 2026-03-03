@@ -34,14 +34,14 @@ class RegistrationActivity : ComponentActivity() {
                 RegistrationScreen(
                     onRegisterClick = { name, email, password ->
                         val repo = UserRepo()
-                        val user = UserModel(name = name, email = email)
-                        repo.registerUser(user, password) { success ->
+                        val user = UserModel(name = name.trim(), email = email.trim())
+                        repo.registerUser(user, password.trim()) { success, message ->
                             if (success) {
                                 Toast.makeText(this, "Registration Successful", Toast.LENGTH_SHORT).show()
                                 startActivity(Intent(this, HomeScreen::class.java))
                                 finish()
                             } else {
-                                Toast.makeText(this, "Registration Failed", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(this, message ?: "Registration Failed", Toast.LENGTH_LONG).show()
                             }
                         }
                     },

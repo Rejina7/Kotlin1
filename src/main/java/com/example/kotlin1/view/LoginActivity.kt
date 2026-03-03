@@ -32,13 +32,14 @@ class LoginActivity : ComponentActivity() {
                 LoginScreen(
                     onLoginClick = { email, password ->
                         val repo = UserRepo()
-                        repo.loginUser(email, password) { success ->
+                        // Trimming email and password to avoid "malformed" or "incorrect" credential errors due to spaces
+                        repo.loginUser(email.trim(), password.trim()) { success, message ->
                             if (success) {
                                 Toast.makeText(this, "Login Successful", Toast.LENGTH_SHORT).show()
                                 startActivity(Intent(this, HomeScreen::class.java))
                                 finish()
                             } else {
-                                Toast.makeText(this, "Login Failed", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(this, message ?: "Login Failed", Toast.LENGTH_LONG).show()
                             }
                         }
                     },
