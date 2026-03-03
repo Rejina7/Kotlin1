@@ -2,6 +2,7 @@ package com.example.kotlin1.view
 
 import android.content.Intent
 import android.os.Bundle
+import android.util.Patterns
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -33,15 +34,38 @@ class RegistrationActivity : ComponentActivity() {
             Kotlin1Theme {
                 RegistrationScreen(
                     onRegisterClick = { name, email, password ->
+                        // 1. Validation Logic
+                        if (name.isBlank() || email.isBlank() || password.isBlank()) {
+                            Toast.makeText(this, "Please fill all fields", Toast.LENGTH_SHORT).show()
+                            return@RegistrationScreen
+                        }
+
+                        if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+                            Toast.makeText(this, "Please enter a valid email address", Toast.LENGTH_SHORT).show()
+                            return@RegistrationScreen
+                        }
+
+                        if (password.length < 6) {
+                            Toast.makeText(this, "Password must be at least 6 characters", Toast.LENGTH_SHORT).show()
+                            return@RegistrationScreen
+                        }
+
+                        // 2. Firebase Registration
                         val repo = UserRepo()
                         val user = UserModel(name = name.trim(), email = email.trim())
                         repo.registerUser(user, password.trim()) { success, message ->
                             if (success) {
-                                Toast.makeText(this, "Registration Successful", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(this, "Welcome to Quizzy Bee, ${user.name}!", Toast.LENGTH_SHORT).show()
                                 startActivity(Intent(this, HomeScreen::class.java))
                                 finish()
                             } else {
-                                Toast.makeText(this, message ?: "Registration Failed", Toast.LENGTH_LONG).show()
+                                // 3. Friendly error messages
+                                val errorMessage = when {
+                                    message?.contains("already in use") == true -> "This email is already registered. Please Login."
+                                    message?.contains("network") == true -> "Network error. Check your connection."
+                                    else -> message ?: "Registration Failed"
+                                }
+                                Toast.makeText(this, errorMessage, Toast.LENGTH_LONG).show()
                             }
                         }
                     },

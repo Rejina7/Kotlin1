@@ -33,20 +33,19 @@ class SplashScreen : ComponentActivity() {
         val questionRepo = QuestionRepo()
         val auth = FirebaseAuth.getInstance()
 
-        lifecycleScope.launch {
-            // Run seeding in background so it doesn't block navigation
-            withContext(Dispatchers.IO) {
-                try {
-                    questionRepo.seedDatabase()
-                } catch (e: Exception) {
-                    Log.e("SplashScreen", "Seeding error: ${e.message}")
-                }
+        // 1. Launch seeding in a separate background job (DO NOT WAIT)
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                questionRepo.seedDatabase()
+            } catch (e: Exception) {
+                Log.e("SplashScreen", "Seeding error: ${e.message}")
             }
+        }
 
-            // Minimal delay for splash effect
+        // 2. Navigation timer (Always finishes in 1.5s)
+        lifecycleScope.launch {
             delay(1500)
-
-            // Navigate immediately
+            
             val targetActivity = if (auth.currentUser != null) {
                 HomeScreen::class.java
             } else {
